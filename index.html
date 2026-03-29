@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Universo 💖</title>
+
+<style>
+body{
+  margin:0;
+  overflow:hidden;
+  background:black;
+  font-family:Arial;
+}
+.text{
+  position:absolute;
+  width:100%;
+  text-align:center;
+  color:#ff66cc;
+  font-size:2em;
+  top:20%;
+  transition:opacity 1s;
+}
+.final{
+  position:absolute;
+  width:100%;
+  text-align:center;
+  top:50%;
+  font-size:3.5em;
+  color:white;
+  opacity:0;
+  transition:opacity 2s;
+  text-shadow: 0 0 20px #ff66cc, 0 0 40px #ff66cc;
+}
+</style>
+</head>
+
+<body>
+
+<div class="text">Haz clic… y entra a mi universo 💖</div>
+<div id="finalMsg" class="final"></div>
+
+<canvas id="bg"></canvas>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+// ===== VARIABLES =====
+let entrar = false;
+let dentro = false;
+let velocidad = 0;
+let zoom = 50;
+let finalActivo = false;
+
+const nombre = "Te quiero Vick 💖";
+
+// 🎵 MÚSICA (FIX)
+const musica = new Audio("https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8e0a4c1a5.mp3");
+musica.loop = true;
+musica.volume = 0.3;
+
+// ===== ESCENA =====
+const scene = new THREE.Scene();
+const loader = new THREE.TextureLoader();
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 2000);
+camera.position.z = zoom;
+
+const renderer = new THREE.WebGLRenderer({canvas:document.querySelector('#bg'), antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.5;
+
+// ===== NEBULOSA =====
+const nebulaGeo = new THREE.SphereGeometry(200,64,64);
+const nebulaMat = new THREE.MeshBasicMaterial({
+  map: loader.load("https://threejs.org/examples/textures/space.jpg"),
+  side: THREE.BackSide
+});
+const nebula = new THREE.Mesh(nebulaGeo, nebulaMat);
+scene.add(nebula);
+
+// ===== ESTRELLAS =====
+const starsGeo = new THREE.BufferGeometry();
+const pos = [];
+
+for(let i=0;i<4000;i++){
+  pos.push((Math.random()-0.5)*600);
+  pos.push((Math.random()-0.5)*600);
+  pos.push((Math.random()-0.5)*600);
+}
+
+starsGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+
+const stars = new THREE.Points(
+  starsGeo,
+  new THREE.PointsMaterial({size:0.5})
+);
+scene.add(stars);
+
+// ===== PORTAL =====
+const portalTexture = loader.load("https://threejs.org/examples/textures/lava/lavatile.jpg");
+
+const portal = new THREE.Mesh(
+  new THREE.TorusGeometry(5,1.5,64,200),
+  new THREE.MeshStandardMaterial({
+    map: portalTexture,
+    emissive:0xff00aa,
+    emissiveIntensity:2,
+    metalness:0.8,
+    roughness:0.2
+  })
+);
+
+portal.scale.y = 1.5;
+portal.position.z = -20;
+scene.add(portal);
+
+// ===== PARTICULAS =====
+const pGeo = new THREE.BufferGeometry();
+const pPos = [];
+
+for(let i=0;i<800;i++){
+  const r = Math.random()*20;
+  const theta = Math.random()*Math.PI*2;
+  const phi = Math.random()*Math.PI;
+
+  pPos.push(r*Math.sin(phi)*Math.cos(theta));
+  pPos.push(r*Math.sin(phi)*Math.sin(theta));
+  pPos.push(r*Math.cos(phi));
+}
+
+pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos,3));
+
+const particles = new THREE.Points(
+  pGeo,
+  new THREE.PointsMaterial({size:0.2,color:0xff66cc})
+);
+scene.add(particles);
+
+// ===== LUCES =====
+const light = new THREE.PointLight(0xffffff,2);
+light.position.set(10,10,10);
+scene.add(light);
+
+const pinkLight = new THREE.PointLight(0xff66cc,1);
+pinkLight.position.set(-10,-10,10);
+scene.add(pinkLight);
+
+// ===== INTERACCIÓN =====
+document.addEventListener('click', ()=>{
+  if(!dentro){
+    entrar = true;
+    document.querySelector('.text').style.opacity = "0";
+    musica.play().catch(()=>{});
+  }
+});
+
+document.addEventListener('wheel',(e)=>{
+  if(dentro && !finalActivo){
+    zoom += e.deltaY * 0.02;
+    zoom = Math.max(20, Math.min(100, zoom));
+  }
+});
+
+let mouseDown=false;
+document.addEventListener('mousedown',()=> mouseDown=true);
+document.addEventListener('mouseup',()=> mouseDown=false);
+
+document.addEventListener('mousemove',(e)=>{
+  if(dentro && mouseDown && !finalActivo){
+    camera.position.x += e.movementX * 0.03;
+    camera.position.y -= e.movementY * 0.03;
+  }
+});
+
+// ===== ORBITA =====
+function crearOrbita(radio){
+  const curve = new THREE.EllipseCurve(0,0,radio,radio);
+  const points = curve.getPoints(100);
+  const geo = new THREE.BufferGeometry().setFromPoints(points);
+
+  const mat = new THREE.LineBasicMaterial({color:0xff66cc});
+  const orbit = new THREE.LineLoop(geo,mat);
+  orbit.rotation.x = Math.PI/2;
+
+  // ✨ glow ligero
+  orbit.material.transparent = true;
+  orbit.material.opacity = 0.6;
+
+  return orbit;
+}
+
+// ===== GALAXIA =====
+function crearGalaxia(){
+
+  const grupo = new THREE.Group();
+  scene.add(grupo);
+
+  const luna = new THREE.Mesh(
+    new THREE.SphereGeometry(4,64,64),
+    new THREE.MeshStandardMaterial({
+      map: loader.load("https://threejs.org/examples/textures/planets/moon_1024.jpg"),
+      bumpMap: loader.load("https://threejs.org/examples/textures/planets/moon_bump.jpg"),
+      bumpScale:0.2
+    })
+  );
+
+  grupo.add(luna);
+
+  // CLICK FINAL
+  window.addEventListener('click',(e)=>{
+    if(finalActivo) return;
+
+    const mouse = new THREE.Vector2(
+      (e.clientX/window.innerWidth)*2-1,
+      -(e.clientY/window.innerHeight)*2+1
+    );
+
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(mouse,camera);
+
+    const hit = raycaster.intersectObject(luna);
+
+    if(hit.length>0){
+
+      finalActivo = true;
+
+      grupo.visible = false;
+      nebula.visible = false;
+
+      const final = document.getElementById("finalMsg");
+      final.style.opacity = 1;
+
+      let i = 0;
+      function escribir(){
+        if(i < nombre.length){
+          final.innerHTML += nombre.charAt(i);
+          i++;
+          setTimeout(escribir, 80);
+        }
+      }
+      escribir();
+    }
+    // ===== TOUCH CONTROLS (CELULAR) =====
+let touchStartDist = 0;
+
+document.addEventListener("touchstart", (e)=>{
+  if(e.touches.length === 1){
+    mouseDown = true;
+  }
+
+  if(e.touches.length === 2){
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    touchStartDist = Math.sqrt(dx*dx + dy*dy);
+  }
+});
+
+document.addEventListener("touchend", ()=>{
+  mouseDown = false;
+});
+
+document.addEventListener("touchmove", (e)=>{
+
+  // mover cámara con 1 dedo
+  if(e.touches.length === 1 && dentro && !finalActivo){
+    camera.position.x += e.touches[0].movementX || 0;
+    camera.position.y -= e.touches[0].movementY || 0;
+  }
+
+  // zoom con 2 dedos
+  if(e.touches.length === 2 && dentro){
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+
+    const delta = dist - touchStartDist;
+
+    zoom -= delta * 0.05;
+    zoom = Math.max(20, Math.min(100, zoom));
+
+    touchStartDist = dist;
+  }
+
+});
+  });
+
+  // órbitas
+  grupo.add(crearOrbita(15));
+  grupo.add(crearOrbita(22));
+  grupo.add(crearOrbita(30));
+
+  // FRASES (tu código igual)
+  const frases = [
+"Eres mi todo 💖","Te quiero infinito 💫","Siempre tú 💞","Mi corazón es tuyo 💘",
+"Contigo lo es todo ✨","Eres mi universo 🌌","Mi lugar favorito eres tú 🫶",
+"Siempre pienso en ti 💭","Me haces feliz 💕","Eres mi paz 🌙",
+"No quiero a nadie más 💞","Mi vida contigo 💖","Eres mi sueño ✨",
+"Te elegiría siempre 💘","Mi persona favorita 💕","Eres magia 💫",
+"Mi todo, siempre 💞","Te quiero hoy y siempre 💖"
+  ];
+
+  frases.forEach((t,i)=>{
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+
+    canvas.width=1024;
+    canvas.height=512;
+
+    ctx.fillStyle="#ff99dd";
+    ctx.font="bold 64px Arial";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillText(t,512,256);
+
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map:new THREE.CanvasTexture(canvas)
+      })
+    );
+
+    const radio = 15 + (i%3)*7;
+    const ang = (i/frases.length)*Math.PI*2;
+
+    sp.userData={angle:ang,radius:radio};
+    sp.scale.set(10,5,1);
+
+    grupo.add(sp);
+  });
+
+  // 🖼️ IMÁGENES (NUEVO)
+  const imagenes = [
+    "img1.jpg",
+    "img2.jpg",
+    "img3.jpg",
+    "img4.jpg",
+    "img5.jpg"
+  ];
+
+  imagenes.forEach((src,i)=>{
+    const tex = loader.load(src);
+
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({map:tex})
+    );
+
+    const radio = 18 + (i*4);
+    const ang = (i/imagenes.length)*Math.PI*2;
+
+    sp.userData={angle:ang,radius:radio};
+    sp.scale.set(6,6,1);
+
+    grupo.add(sp);
+  });
+
+  window.galaxia = grupo;
+  window.luna = luna;
+}
+
+// ===== ANIMACIÓN =====
+function animate(){
+  requestAnimationFrame(animate);
+
+  const arr = stars.geometry.attributes.position.array;
+
+  for(let i=0;i<arr.length;i+=3){
+    arr[i+2]+= finalActivo ? 0.01 : 0.1;
+    if(arr[i+2]>300) arr[i+2]=-300;
+  }
+
+  stars.geometry.attributes.position.needsUpdate=true;
+
+  if(!finalActivo){
+    portalTexture.offset.y += 0.01;
+    particles.rotation.y += 0.01;
+  }
+
+  if(entrar && !dentro){
+    velocidad+=0.02;
+    camera.position.z -= velocidad;
+
+    portal.rotation.x += 0.03;
+    portal.rotation.y += 0.03;
+  }
+
+  if(camera.position.z < -25 && !dentro){
+    dentro=true;
+    crearGalaxia();
+
+    portal.visible=false;
+    particles.visible=false;
+  }
+
+  if(dentro && window.galaxia && !finalActivo){
+
+    window.galaxia.children.forEach(obj=>{
+      if(obj.userData.radius){
+        obj.userData.angle+=0.005;
+        obj.position.x = Math.cos(obj.userData.angle)*obj.userData.radius;
+        obj.position.z = Math.sin(obj.userData.angle)*obj.userData.radius;
+      }
+    });
+
+    window.luna.rotation.y += 0.002;
+
+    camera.position.z = zoom;
+    camera.lookAt(0,0,0);
+  }
+
+  renderer.render(scene,camera);
+}
+
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+
+</body>
+</html>
